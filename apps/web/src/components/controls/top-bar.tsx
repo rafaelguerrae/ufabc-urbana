@@ -35,7 +35,7 @@ const iconProps = {
 } as const;
 
 const TOGGLE_BASE =
-  "inline-flex cursor-pointer items-center justify-center rounded-xl border text-[0.9rem] font-semibold shadow-panel active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [transition:background-color_0.18s_ease,color_0.18s_ease,border-color_0.18s_ease,translate_0.18s_cubic-bezier(0.3,0.7,0.4,1.4),scale_0.18s_cubic-bezier(0.3,0.7,0.4,1.4)] motion-reduce:[transition:none] disabled:cursor-progress disabled:opacity-60";
+  "inline-flex cursor-pointer items-center justify-center rounded-xl border text-[0.9rem] font-semibold shadow-panel active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [transition:background-color_0.18s_ease,color_0.18s_ease,border-color_0.18s_ease,translate_0.18s_cubic-bezier(0.3,0.7,0.4,1.4),scale_0.18s_cubic-bezier(0.3,0.7,0.4,1.4)] motion-reduce:[transition:none] disabled:cursor-progress disabled:opacity-60";
 const TOGGLE_BUTTON = `size-11 justify-center ${TOGGLE_BASE}`;
 const TOGGLE_ON = "border-accent bg-accent text-accent-contrast";
 const TOGGLE_OFF = "border-border bg-button text-foreground hover:-translate-y-px hover:bg-button-hover";
@@ -144,12 +144,22 @@ export function TopBar(props: TopBarProps) {
             <path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z" />
           </svg>
         </ExpandingButton>
-        <ExpandingButton label="Aprender" shortcut="L" labelWidth="7rem" controls="learn-panel" open={props.learnOpen} onClick={props.onOpenLearn}>
+        {/* The main tool: always labelled and in the brand color, unlike the icon buttons beside it. */}
+        <button
+          type="button"
+          className={`h-11 gap-2 px-4 ${TOGGLE_BASE} ${props.learnOpen ? "border-accent bg-surface text-accent ring-1 ring-accent ring-inset" : "border-accent bg-accent text-accent-contrast hover:-translate-y-px hover:bg-accent/90"}`}
+          aria-expanded={props.learnOpen}
+          aria-controls="learn-panel"
+          aria-keyshortcuts="L"
+          title="Aprender sobre ilhas de calor (L)"
+          onClick={props.onOpenLearn}
+        >
           <svg {...iconProps}>
             <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
             <path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20" />
           </svg>
-        </ExpandingButton>
+          Aprender
+        </button>
       </div>
     </header>
   );

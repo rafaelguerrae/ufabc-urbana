@@ -15,7 +15,7 @@ import { unitTitle } from "#lib/cities";
 import { reversePlace, type SearchResult } from "#lib/geocode";
 import { colorAt, getIndicator, VIEWS, type DistrictProperties, type ViewMode } from "#lib/indicators";
 import { loadRaster, type RasterData } from "#lib/raster";
-import { buildTour } from "#lib/tour";
+import { buildDistrictPair, unionBounds, type Bounds } from "#lib/district-pair";
 import { useHotkeys } from "#lib/use-hotkeys";
 import { useSimulation } from "#lib/use-simulation";
 import { useUserLocation } from "#lib/use-user-location";
@@ -23,23 +23,23 @@ import { ControlPanel } from "#components/panels/control-panel";
 import { formatCoords, PIN_LABEL, type Place } from "#components/cards/place-card";
 import { LESSONS, pickExamples, pickTargets, type MapTarget } from "#lib/learn";
 import type { ComparePin, PinId } from "#components/cards/compare-card";
+import type { PairSide } from "#components/learn/district-pair-card";
 import { LearnPanel, type CompareState } from "#components/panels/learn-panel";
 import { PlacePanel } from "#components/panels/place-panel";
 import { SimulationPanel } from "#components/panels/simulation-panel";
 import { TopBar } from "#components/controls/top-bar";
-import { TourCard } from "#components/cards/tour-card";
 import { ViewSwitch } from "#components/controls/view-switch";
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 // Floating bottom buttons ride on top of the open sheet (--sheet-height is set by SheetPanel).
 const SHEET_BOTTOM = "calc(var(--sheet-height,0px)+24px),calc(100dvh-56px-env(safe-area-inset-top,0px))";
 // Map buttons: laid out by the TopBar, in its right group, so the buttons that expand there push them aside. On mobile they
-// are fixed to the bottom right and hide while a bottom sheet is open (flagged on <html> by SheetPanel).
-const MAP_BUTTON = `relative inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-button shadow-panel [transition:background-color_0.18s_ease,scale_0.18s_cubic-bezier(0.3,0.7,0.4,1.4)] hover:bg-hover active:scale-[0.94] motion-reduce:[transition:none] mobile:fixed mobile:right-3 mobile:z-8 sheet-open:mobile:hidden ${FOCUS_RING}`;
+// are fixed to the bottom right, ride above an open bottom sheet and hide when it covers the screen (flagged on <html> by SheetPanel).
+const MAP_BUTTON = `relative inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-button shadow-panel [transition:background-color_0.18s_ease,scale_0.18s_cubic-bezier(0.3,0.7,0.4,1.4)] hover:bg-hover active:scale-[0.94] motion-reduce:[transition:none] mobile:fixed mobile:right-3 mobile:z-8 sheet-full:mobile:hidden ${FOCUS_RING}`;
 const RESET_BUTTON = `${MAP_BUTTON} text-foreground mobile:bottom-[min(calc(var(--sheet-height,0px)+76px),calc(100dvh-108px-env(safe-area-inset-top,0px)))]`;
 const LOCATE_BUTTON = `${MAP_BUTTON} mobile:bottom-[min(${SHEET_BOTTOM})] disabled:cursor-progress disabled:opacity-60`;
 // "Ver detalhes": mobile only, on the same line as the reset button. On desktop the panel opens directly.
-const DETAILS_BUTTON = `hidden cursor-pointer items-center rounded-xl border-0 bg-accent px-[18px] text-[0.9rem] font-semibold text-accent-contrast shadow-panel transition-[scale] duration-[180ms] ease-[cubic-bezier(0.3,0.7,0.4,1.4)] mobile:absolute mobile:bottom-[min(${SHEET_BOTTOM})] mobile:left-3 mobile:z-8 mobile:inline-flex mobile:h-11 mobile:active:scale-[0.96] ${FOCUS_RING}`;
+const DETAILS_BUTTON = `hidden cursor-pointer items-center rounded-xl border-0 bg-accent px-[18px] text-[0.9rem] font-semibold text-accent-contrast shadow-panel transition-[scale] duration-[180ms] ease-[cubic-bezier(0.3,0.7,0.4,1.4)] mobile:absolute mobile:bottom-[min(${SHEET_BOTTOM})] mobile:left-3 mobile:z-8 mobile:inline-flex mobile:h-11 mobile:active:scale-[0.96] sheet-full:mobile:hidden ${FOCUS_RING}`;
 
 // Worker file is copied into /public by scripts/copy-maplibre-worker.mjs.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -50,6 +50,35 @@ type BuildingCollection = FeatureCollection<Polygon, { height_m: number; height_
 const BASEMAP = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const MOBILE_QUERY = "(max-width: 700px)";
 const INITIAL_VIEW = { longitude: -46.55, latitude: -23.68, zoom: 9.8, pitch: 0, bearing: 0 };
+// Place panel width plus its margin: it opens on desktop in the same click that flies to the place.
+const PLACE_PANEL_PX = 412;
+
+type Insets = { top: number; bottom: number; left: number; right: number };
+
+/**
+ * Parts of the map hidden behind the top bar and the open panels (the bottom sheet on phones), measured on the page,
+ * so a camera move can land in the part that is still visible. `extra` covers a panel that opens in the same action.
+ */
+function coveredInsets(extra: Partial<Insets> = {}): Insets {
+  const mobile = window.matchMedia(MOBILE_QUERY).matches;
+  const width = window.innerWidth;
+  const insets = { top: mobile ? 116 : 64, bottom: 0, left: 0, right: 0 };
+  for (const panel of document.querySelectorAll<HTMLElement>("aside[aria-hidden='false']")) {
+    const r = panel.getBoundingClientRect();
+    if (mobile) insets.bottom = Math.max(insets.bottom, window.innerHeight - r.top);
+    else if (r.left < width / 2) insets.left = Math.max(insets.left, r.right);
+    else insets.right = Math.max(insets.right, width - r.left);
+  }
+  return {
+    top: Math.max(insets.top, extra.top ?? 0),
+    bottom: Math.max(insets.bottom, extra.bottom ?? 0),
+    left: Math.max(insets.left, extra.left ?? 0),
+    right: Math.max(insets.right, extra.right ?? 0),
+  };
+}
+
+/** Camera offset that centers a point in the visible part of the map. Unlike `padding`, it does not stick to the map. */
+const visibleCenter = (i: Insets): [number, number] => [(i.left - i.right) / 2, (i.top - i.bottom) / 2];
 
 export function MapView() {
   const mapRef = useRef<MapRef>(null);
@@ -63,22 +92,24 @@ export function MapView() {
   // One panel at a time in the left slot, under the search bar: the layers or the details of the clicked point.
   const [leftPanel, setLeftPanel] = useState<"layers" | "place" | null>(null);
   const [learnOpen, setLearnOpen] = useState(false);
-  const [learnStep, setLearnStep] = useState(0);
-  // Map state to restore when the learning path is closed.
+  // Index in LESSONS, or null for the index screen of the learning path.
+  const [learnLesson, setLearnLesson] = useState<number | null>(null);
+  // Map state to restore when the learner leaves a lesson (back to the index or by closing the panel).
   const beforeLearn = useRef<{ view: ViewMode; place: Place | null } | null>(null);
   const [compare, setCompare] = useState<CompareState | null>(null);
   const [cameraDefault, setCameraDefault] = useState(true);
   const { position: userPosition, status: locationStatus, start: startLocation } = useUserLocation();
   const [locationNote, setLocationNote] = useState<string | null>(null);
-  const [tourIndex, setTourIndex] = useState<number | null>(null);
   const [buildings3d, setBuildings3d] = useState(false);
   const [buildings, setBuildings] = useState<BuildingCollection | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const simulation = useSimulation({ mapRef, raster, beforeId, mapReady });
   const closeSim = simulation.closeTool;
   const leftOpen = leftPanel === "layers";
-  // The learning path shows the place itself, so the details panel steps aside while it is open.
-  const placeOpen = leftPanel === "place" && !!place && !learnOpen;
+  // A lesson drives the map (layer, targets, pins); the index screen leaves it free to explore.
+  const inLesson = learnOpen && learnLesson !== null;
+  // A lesson shows the place itself, so the details panel steps aside during one.
+  const placeOpen = leftPanel === "place" && !!place && !inLesson;
 
   // On small screens the panels are bottom sheets, so only one can be open.
   const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
@@ -93,7 +124,7 @@ export function MapView() {
   // keeps what was painted; it comes back when the tool is reopened.
   const toggleSim = () => {
     if (simulation.open) return closeSim();
-    if (tourIndex !== null || !simulation.available) return;
+    if (!simulation.available) return;
     closeLearn();
     if (isMobile()) setLeftPanel(null);
     setView("lst_c");
@@ -108,21 +139,18 @@ export function MapView() {
   // On desktop the learning path takes the right slot from the brush; on mobile it is a bottom sheet like the others.
   const openLearn = () => {
     if (learnOpen) return closeLearn();
-    beforeLearn.current = { view, place };
     closeSim();
     if (isMobile()) setLeftPanel(null);
     setLearnOpen(true);
   };
   function closeLearn() {
-    if (!learnOpen) return;
     setLearnOpen(false);
-    if (beforeLearn.current) {
-      setView(beforeLearn.current.view);
-      setPlace(beforeLearn.current.place);
-      beforeLearn.current = null;
-    }
-    setCompare(null);
   }
+
+  // The learning path is the way into the site: it opens on its index screen on every visit (as a bottom sheet on phones).
+  useEffect(() => {
+    setLearnOpen(true);
+  }, []);
 
   useEffect(() => {
     fetch("/data/districts.geojson")
@@ -150,37 +178,15 @@ export function MapView() {
 
   const districtList = useMemo(() => districts?.features.map((f) => f.properties) ?? null, [districts]);
 
-  const tourSteps = useMemo(() => buildTour(districts?.features ?? null), [districts]);
-  const tourFocus = tourIndex !== null ? tourSteps?.[tourIndex]?.focus : undefined;
+  const pair = useMemo(() => buildDistrictPair(districts?.features ?? null), [districts]);
 
-  const startTour = useCallback(() => {
-    closeSim();
-    setPlace(null);
-    setLearnOpen(false);
-    setLeftPanel(null);
-    setView("lst_c");
-    setTourIndex(0);
-  }, [closeSim]);
-
-  // Each step flies the camera: to its district, or back to the initial view.
-  useEffect(() => {
-    if (tourIndex === null || !tourSteps) return;
-    const map = mapRef.current;
-    if (!map) return;
-    const focus = tourSteps[tourIndex]?.focus;
+  // Same framing for every district fit: clear of the top bar and of the bottom sheet or the right panel.
+  const fitDistricts = useCallback((bounds: Bounds) => {
+    const i = coveredInsets();
+    const padding = { top: i.top + 24, bottom: i.bottom + 24, left: i.left + 24, right: i.right + 24 };
     // essential is false so the move is skipped for people who prefer reduced motion.
-    if (focus) {
-      const padding = isMobile() ? { top: 120, bottom: 300, left: 24, right: 24 } : { top: 100, bottom: 260, left: 60, right: 60 };
-      map.fitBounds(focus.bounds, { padding, duration: 2500, maxZoom: 13, essential: false });
-    } else {
-      map.flyTo({
-        center: [INITIAL_VIEW.longitude, INITIAL_VIEW.latitude],
-        zoom: INITIAL_VIEW.zoom,
-        duration: 2000,
-        essential: false,
-      });
-    }
-  }, [tourIndex, tourSteps]);
+    mapRef.current?.fitBounds(bounds, { padding, duration: 2500, maxZoom: 13, pitch: 0, bearing: 0, essential: false });
+  }, []);
 
   // Real targets for the guided tasks: a point inside the hottest and the greenest unit of each city.
   const learnTargets = useMemo(() => {
@@ -224,15 +230,15 @@ export function MapView() {
       // an already open sheet just updates. While the learning path is open it shows the place itself.
       closeSim();
       if (window.matchMedia(MOBILE_QUERY).matches) setLeftPanel((p) => (p === "place" ? p : null));
-      else if (!learnOpen) setLeftPanel("place");
+      else if (!inLesson) setLeftPanel("place");
       setPlace({ ...locate(lng, lat), label });
     },
-    [locate, learnOpen, closeSim],
+    [locate, inLesson, closeSim],
   );
 
   // A clicked point has no name, so look its address up (skipped in the learning path, which shows the point itself).
   // Without an address the search field shows the coordinates, like a dropped pin in Google Maps.
-  const pinToLookUp = place && place.label === PIN_LABEL && place.address === undefined && !learnOpen ? place : null;
+  const pinToLookUp = place && place.label === PIN_LABEL && place.address === undefined && !inLesson ? place : null;
   const pinLng = pinToLookUp?.lng;
   const pinLat = pinToLookUp?.lat;
   useEffect(() => {
@@ -248,18 +254,31 @@ export function MapView() {
     return () => controller.abort();
   }, [pinLng, pinLat]);
   const searchText = place ? (place.address ?? (place.label === PIN_LABEL ? formatCoords(place.lat, place.lng) : place.label)) : null;
+  // Set when focusPlace tilted the camera, so leaving the place can undo that tilt (and only that one: a view the
+  // user tilted on their own stays as it is).
+  const focusTilt = useRef(false);
+  const leaveFocus = useCallback(() => {
+    if (!focusTilt.current) return;
+    focusTilt.current = false;
+    mapRef.current?.easeTo({ pitch: 0, bearing: 0, duration: 800, essential: true });
+  }, []);
+
   const clearPlace = () => {
     setLeftPanel((p) => (p === "place" ? null : p));
     setPlace(null);
+    leaveFocus();
   };
 
   // Select a place and fly to it with the same camera move for search results and campus markers.
   const focusPlace = useCallback(
     (lng: number, lat: number, label: string) => {
       choosePlace(lng, lat, label);
-      mapRef.current?.flyTo({ center: [lng, lat], zoom: 15.5, pitch: 45, duration: 2500, essential: true });
+      focusTilt.current = true;
+      const opensPlacePanel = !window.matchMedia(MOBILE_QUERY).matches && !inLesson;
+      const offset = visibleCenter(coveredInsets(opensPlacePanel ? { left: PLACE_PANEL_PX } : {}));
+      mapRef.current?.flyTo({ center: [lng, lat], zoom: 15.5, pitch: 45, offset, duration: 2500, essential: true });
     },
-    [choosePlace],
+    [choosePlace, inLesson],
   );
 
   const onSearchSelect = useCallback(
@@ -267,17 +286,55 @@ export function MapView() {
     [focusPlace],
   );
 
-  const lesson = LESSONS[learnStep]!;
-  const task = lesson.task;
+  // Entering a lesson saves the map as the learner left it; leaving lessons (to the index or by closing) puts it back.
+  // view and place are read only at that moment, so they are not dependencies.
+  const wasInLesson = useRef(false);
+  useEffect(() => {
+    if (inLesson === wasInLesson.current) return;
+    wasInLesson.current = inLesson;
+    if (inLesson) {
+      beforeLearn.current = { view, place };
+      return;
+    }
+    if (beforeLearn.current) {
+      setView(beforeLearn.current.view);
+      setPlace(beforeLearn.current.place);
+      beforeLearn.current = null;
+    }
+    setCompare(null);
+    leaveFocus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inLesson]);
+
+  // The index screen has no task: everything below stays inert until a lesson is open.
+  const lesson = inLesson ? LESSONS[learnLesson!] : undefined;
+  const task = lesson?.task ?? { type: "read" as const };
   const target = task.type === "click" ? (learnTargets[task.target] ?? null) : null;
 
   // Entering a step shows its layer and clears the previous pick, so a task is only done by an action in that step.
   useEffect(() => {
-    if (!learnOpen) return;
-    const l = LESSONS[learnStep]!;
+    if (!learnOpen || learnLesson === null) return;
+    const l = LESSONS[learnLesson]!;
     if (l.view) setView(l.view);
-    if (l.task.type === "click" || l.task.type === "free") setPlace(null);
-  }, [learnOpen, learnStep]);
+    if (l.task.type === "click" || l.task.type === "free" || l.task.type === "pair") setPlace(null);
+  }, [learnOpen, learnLesson]);
+
+  // A click task brings its target into view (flat, beside the panel), so the highlighted area is on screen.
+  const targetLng = target?.lng;
+  const targetLat = target?.lat;
+  useEffect(() => {
+    if (targetLng === undefined || targetLat === undefined) return;
+    focusTilt.current = false;
+    const offset = visibleCenter(coveredInsets());
+    mapRef.current?.flyTo({ center: [targetLng, targetLat], zoom: 12, pitch: 0, bearing: 0, offset, duration: 2000, essential: false });
+  }, [targetLng, targetLat]);
+
+  // The pair lesson frames both districts; its buttons frame one of them.
+  const pairLesson = task.type === "pair" && !!pair;
+  useEffect(() => {
+    if (pairLesson && pair) fitDistricts(unionBounds(pair.hot.bounds, pair.cool.bounds));
+  }, [pairLesson, pair, fitDistricts]);
+  const focusPairDistrict = (side: PairSide) => pair && fitDistricts(pair[side].bounds);
 
   // The compare step starts with A on the hottest and B on the greenest unit; leaving the step removes the pins.
   const { hot, green } = learnTargets;
@@ -297,6 +354,7 @@ export function MapView() {
 
   const taskDone =
     task.type === "read" ||
+    task.type === "pair" ||
     (task.type === "click" && !!target && place?.district?.code === target.unit.code && place.district.city === target.city) ||
     (task.type === "free" && !!place) ||
     (task.type === "compare" && !!compare?.moved);
@@ -332,6 +390,7 @@ export function MapView() {
 
   // Back to what a freshly loaded page shows: initial camera, heat layer, nothing selected, panels closed.
   const resetMap = useCallback(() => {
+    focusTilt.current = false;
     setPlace(null);
     setLeftPanel(null);
     setView("lst_c");
@@ -359,18 +418,15 @@ export function MapView() {
     );
   }, []);
 
-  // Esc closes only the top-most thing: tour, learning path, brush (then its panel), the place details (which also
+  // Esc closes only the top-most thing: learning path, brush (then its panel), the place details (which also
   // clears the place), the other panels, then the selected place.
   const closeTopmost = () => {
-    if (tourIndex !== null) setTourIndex(null);
-    else if (learnOpen) closeLearn();
+    if (learnOpen) closeLearn();
     else if (simulation.open && simulation.brush) simulation.setBrush(null);
     else if (simulation.open) closeSim();
-    else if (placeOpen) {
-      setLeftPanel(null);
-      setPlace(null);
-    } else if (leftOpen) setLeftPanel(null);
-    else if (place) setPlace(null);
+    else if (placeOpen) clearPlace();
+    else if (leftOpen) setLeftPanel(null);
+    else if (place) clearPlace();
   };
 
   useHotkeys([
@@ -388,14 +444,14 @@ export function MapView() {
     { key: "+", handler: () => simulation.open && simulation.stepRadius(1) },
     { key: "z", ctrl: true, handler: (e) => simulation.open && (e.shiftKey ? simulation.redo() : simulation.undo()) },
     { key: "y", ctrl: true, handler: () => simulation.open && simulation.redo() },
-    ...VIEWS.map((v, i) => ({ key: String(i + 1), handler: () => tourIndex === null && changeView(v) })),
+    ...VIEWS.map((v, i) => ({ key: String(i + 1), handler: () => changeView(v) })),
     { key: "b", handler: () => view === "lst_c" && setBuildings3d((on) => !on) },
-    { key: "r", handler: () => tourIndex === null && resetMap() },
-    { key: "m", handler: () => tourIndex === null && locationStatus !== "asking" && onLocateClick() },
+    { key: "r", handler: resetMap },
+    { key: "m", handler: () => locationStatus !== "asking" && onLocateClick() },
   ]);
 
   const isDefault =
-    cameraDefault && !place && leftPanel === null && !learnOpen && view === "lst_c";
+    cameraDefault && !place && leftPanel === null && !inLesson && view === "lst_c";
 
   const onLoad = useCallback(() => {
     const map = mapRef.current?.getMap();
@@ -412,7 +468,7 @@ export function MapView() {
   return (
     <div
       className={[
-        "relative h-dvh w-screen overflow-hidden mobile:[&_.maplibregl-ctrl-bottom-right]:hidden",
+        "relative h-dvh w-screen overflow-clip mobile:[&_.maplibregl-ctrl-bottom-right]:hidden",
         // Keep the zoom controls clear of the right panel.
         (learnOpen || simulation.open) && "[&_.maplibregl-ctrl-bottom-right]:right-[432px]",
       ]
@@ -428,7 +484,7 @@ export function MapView() {
         {...simulation.handlers}
         onClick={(e) => {
           // Painting must not also pick a place, and the brush panel owns the right slot.
-          if (tourIndex !== null || simulation.open) return;
+          if (simulation.open) return;
           if (learnOpen && task.type === "compare") movePin(e.lngLat.lng, e.lngLat.lat);
           else choosePlace(e.lngLat.lng, e.lngLat.lat, PIN_LABEL);
         }}
@@ -480,13 +536,23 @@ export function MapView() {
           </Source>
         )}
 
-        {tourFocus && districts && (
-          <Source id="tour-district" type="geojson" data={districts}>
+        {pairLesson && pair && districts && (
+          <Source id="learn-pair" type="geojson" data={districts}>
+            {/* White casing so the outlines stay readable over the red end of the heat raster. */}
             <Layer
-              id="tour-district-line"
+              id="learn-pair-casing"
               type="line"
-              filter={["==", ["get", "code"], tourFocus.code]}
-              paint={{ "line-color": "#111111", "line-width": 3 }}
+              filter={["in", ["get", "code"], ["literal", [pair.hot.properties.code, pair.cool.properties.code]]]}
+              paint={{ "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.9 }}
+            />
+            <Layer
+              id="learn-pair-line"
+              type="line"
+              filter={["in", ["get", "code"], ["literal", [pair.hot.properties.code, pair.cool.properties.code]]]}
+              paint={{
+                "line-color": ["case", ["==", ["get", "code"], pair.hot.properties.code], "#9a3412", "#14532d"],
+                "line-width": 3,
+              }}
             />
           </Source>
         )}
@@ -512,7 +578,7 @@ export function MapView() {
               choosePlace(target.lng, target.lat, unitTitle(target.unit));
             }}
           >
-            <button type="button" className="relative size-7 cursor-pointer rounded-full border-[3px] border-[#111] bg-white/50 p-0 after:absolute after:-inset-[3px] after:animate-target-pulse after:rounded-full after:border-[3px] after:border-accent after:content-[''] motion-reduce:after:animate-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" aria-label={`Tocar em ${unitTitle(target.unit)}`} />
+            <button type="button" className="relative size-7 cursor-pointer rounded-full border-[3px] border-[#111] bg-white/50 p-0 after:absolute after:-inset-[3px] after:animate-target-pulse after:rounded-full after:border-[3px] after:border-white after:content-[''] motion-reduce:after:animate-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus" aria-label={`Tocar em ${unitTitle(target.unit)}`} />
           </Marker>
         )}
 
@@ -524,7 +590,7 @@ export function MapView() {
                 className={[
                   "flex size-7 items-center justify-center rounded-full border-[3px] border-white text-[0.8rem] font-bold text-white shadow-panel",
                   id === "a" ? "bg-[#b91c1c]" : "bg-[#15803d]",
-                  compare.active === id && "outline-3 outline-offset-2 outline-accent",
+                  compare.active === id && "outline-3 outline-offset-2 outline-focus",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -567,22 +633,33 @@ export function MapView() {
       </Map>
 
       {locationNote && (
-        <p className="absolute bottom-6 left-1/2 z-9 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl border border-border bg-panel px-3.5 py-2.5 text-[0.85rem] text-foreground shadow-panel mobile:bottom-[min(calc(var(--sheet-height,0px)+84px),calc(100dvh-120px-env(safe-area-inset-top,0px)))] sheet-open:mobile:hidden" role="status">
+        <p className="absolute bottom-6 left-1/2 z-9 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl border border-border bg-panel px-3.5 py-2.5 text-[0.85rem] text-foreground shadow-panel mobile:bottom-[min(calc(var(--sheet-height,0px)+84px),calc(100dvh-120px-env(safe-area-inset-top,0px)))] sheet-full:mobile:hidden" role="status">
           {locationNote}
         </p>
       )}
 
-      {place && !placeOpen && !learnOpen && !simulation.open && (
+      {place && !placeOpen && !inLesson && !simulation.open && (
         <button
           type="button"
-          className={tourIndex !== null ? "hidden" : DETAILS_BUTTON}
-          onClick={() => setLeftPanel("place")}
+          className={DETAILS_BUTTON}
+          onClick={() => {
+            // One sheet at a time on phones: the details replace the learning path's index.
+            closeLearn();
+            setLeftPanel("place");
+            // The sheet opens at half the screen: if the point would end up under it, bring it into the part left visible.
+            const map = mapRef.current;
+            const sheetTop = window.innerHeight * 0.45;
+            if (map && map.project([place.lng, place.lat]).y > sheetTop - 48) {
+              const offset = visibleCenter(coveredInsets({ bottom: window.innerHeight - sheetTop }));
+              map.easeTo({ center: [place.lng, place.lat], offset, duration: 600, essential: true });
+            }
+          }}
         >
           Ver detalhes
         </button>
       )}
 
-      {tourIndex === null && <ViewSwitch view={view} onChange={changeView} panelOpen={leftPanel !== null || learnOpen || simulation.open} />}
+      <ViewSwitch view={view} onChange={changeView} panelOpen={leftPanel !== null || learnOpen || simulation.open} />
 
       <TopBar
         searchInputRef={searchInputRef}
@@ -600,7 +677,7 @@ export function MapView() {
           <>
           <button
             type="button"
-            className={tourIndex !== null ? "hidden" : RESET_BUTTON}
+            className={RESET_BUTTON}
             onClick={resetMap}
             aria-label="Voltar à visão inicial do mapa"
             aria-keyshortcuts="R"
@@ -628,7 +705,7 @@ export function MapView() {
 
           <button
             type="button"
-            className={tourIndex !== null ? "hidden" : `${LOCATE_BUTTON} ${locationStatus === "active" ? "text-[#2563eb]" : "text-foreground"}`}
+            className={`${LOCATE_BUTTON} ${locationStatus === "active" ? "text-[#2563eb]" : "text-foreground"}`}
             onClick={onLocateClick}
             disabled={locationStatus === "asking"}
             aria-label="Ir para a minha localização"
@@ -662,7 +739,7 @@ export function MapView() {
           onViewChange={changeView}
           buildings3d={buildings3d}
           onBuildings3dChange={setBuildings3d}
-          onStartTour={tourSteps ? startTour : undefined}
+          onOpenLearn={() => !learnOpen && openLearn()}
           raster={raster?.info ?? null}
           scenesLabel={raster?.scenesLabel ?? null}
           loading={!loadError && (!districts || !raster)}
@@ -687,17 +764,16 @@ export function MapView() {
         onClear={simulation.clear}
         onClose={closeSim}
       />
-      {tourIndex !== null && tourSteps && (
-        <TourCard steps={tourSteps} index={tourIndex} onIndexChange={setTourIndex} onClose={() => setTourIndex(null)} />
-      )}
       <LearnPanel
         open={learnOpen}
-        step={learnStep}
-        onStepChange={setLearnStep}
+        lesson={learnLesson}
+        onLessonChange={setLearnLesson}
         target={target}
         place={place}
         compare={compare}
         onCompareActiveChange={(id: PinId) => setCompare((c) => (c ? { ...c, active: id } : c))}
+        pair={pair}
+        onPairFocus={focusPairDistrict}
         raster={raster?.info ?? null}
         done={taskDone}
         onShowMe={showMe}

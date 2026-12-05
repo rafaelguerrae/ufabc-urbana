@@ -43,7 +43,7 @@ export function ViewSwitch({ view, onChange, panelOpen }: ViewSwitchProps) {
 
   return (
     <div
-      className={`absolute top-4 left-[416px] z-4 flex gap-2 tight:top-[72px] tight:left-3 mobile:top-auto mobile:right-16 mobile:bottom-[min(calc(var(--sheet-height,0px)+24px),calc(100dvh-56px-env(safe-area-inset-top,0px)))] mobile:left-auto mobile:z-8 sheet-open:mobile:hidden ${panelOpen ? "tight:hidden" : ""}`}
+      className={`absolute top-4 left-[416px] z-4 flex gap-2 tight:top-[72px] tight:left-3 mobile:top-auto mobile:right-16 mobile:bottom-[min(calc(var(--sheet-height,0px)+24px),calc(100dvh-56px-env(safe-area-inset-top,0px)))] mobile:left-auto mobile:z-8 sheet-full:mobile:hidden ${panelOpen ? "tight:hidden" : ""}`}
       role="radiogroup"
       aria-label="Camada do mapa"
       onKeyDown={onKeyDown}
@@ -60,7 +60,7 @@ export function ViewSwitch({ view, onChange, panelOpen }: ViewSwitchProps) {
           aria-label={LABEL[v]}
           title={LABEL[v]}
           tabIndex={v === view ? 0 : -1}
-          className={`inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-[0.8rem] font-semibold shadow-panel transition-colors duration-[180ms] ease-[ease] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none mobile:w-9 mobile:px-0 ${v === view ? SELECTED[v] : "border-border bg-surface text-foreground hover:bg-hover"}`}
+          className={`inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-[0.8rem] font-semibold shadow-panel transition-colors duration-[180ms] ease-[ease] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none mobile:size-11 mobile:px-0 ${v === view ? SELECTED[v] : "border-border bg-surface text-foreground hover:bg-hover"}`}
           onClick={() => onChange(v)}
         >
           <LayerIcon view={v} size={16} />

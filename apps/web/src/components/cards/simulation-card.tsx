@@ -31,9 +31,9 @@ export function SimulationCard({ stats, scenarios }: SimulationCardProps) {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4" aria-label="Resultado da simulação">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[1rem] leading-[1.3] font-semibold">O que mudaria</h2>
+        <h2 className="font-serif text-lg leading-snug font-semibold">O que mudaria</h2>
         <span
-          className="inline-block rounded bg-badge-simulated-bg px-2 py-0.5 text-[0.75rem] font-semibold text-badge-simulated-fg"
+          className="inline-block rounded bg-badge-simulated-bg px-2 py-0.5 text-xs font-semibold text-badge-simulated-fg"
           title={DATA_TYPE_LABEL.simulated}
         >
           Simulado
@@ -43,14 +43,14 @@ export function SimulationCard({ stats, scenarios }: SimulationCardProps) {
       {stats ? (
         <>
           <div aria-live="polite">
-            <p className="text-[1.5rem] font-bold tabular-nums">
+            <p className="font-serif text-2xl font-semibold tabular-nums">
               {changeLabel(stats)}
             </p>
-            <p className="text-[0.8rem] leading-[1.35] text-muted">
+            <p className="text-xs leading-snug text-muted">
               na temperatura da superfície, em média, na área pintada
             </p>
           </div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.85rem]">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted">Antes (observado)</dt>
             <dd className="text-right tabular-nums">{number(stats.lstBefore, 1)} °C</dd>
             <dt className="text-muted">Depois (simulado)</dt>
@@ -66,24 +66,24 @@ export function SimulationCard({ stats, scenarios }: SimulationCardProps) {
           </dl>
         </>
       ) : (
-        <p className="text-[0.85rem] leading-normal text-muted">Pinte no mapa para ver o que muda.</p>
+        <p className="text-sm leading-normal text-muted">Pinte no mapa para ver o que muda.</p>
       )}
 
       {unavailable.length > 0 && (
-        <p className="text-[0.8rem] leading-normal text-muted" role="note">
+        <p className="text-xs leading-normal text-muted" role="note">
           Sem estimativa para {unavailable.map((s) => getCity(s.slug).name).join(", ")}: os dados dessa cidade não sustentam o
           modelo. Ela não é pintada.
         </p>
       )}
 
-      <ul className="list-disc pl-5 text-[0.8rem] leading-normal text-muted">
+      <ul className="list-disc pl-5 text-xs leading-normal text-muted">
         <li>É uma estimativa, não uma previsão. Ela segue a relação que as imagens de satélite já mostram entre vegetação e calor.</li>
         <li>Mostra a temperatura do chão por volta das 10h30 no verão, não a do ar. Árvores novas levam anos para crescer.</li>
         <li>Associação não é causa: o resultado real depende de outros fatores, como prédios, solo e água por perto.</li>
       </ul>
 
-      <details className="text-[0.8rem] leading-normal text-muted">
-        <summary className="cursor-pointer font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <details className="text-xs leading-normal text-muted">
+        <summary className="cursor-pointer font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
           Como a simulação funciona
         </summary>
         <div className="mt-2 flex flex-col gap-2">

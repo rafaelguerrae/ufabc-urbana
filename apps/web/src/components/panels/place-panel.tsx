@@ -2,8 +2,9 @@
 
 import type { DistrictProperties } from "#lib/indicators";
 import type { RasterInfo } from "#lib/raster";
-import { PlaceCard, type Place } from "#components/cards/place-card";
+import { PlaceCard, placeLocation, type Place } from "#components/cards/place-card";
 import { PlaceCharts } from "#components/charts/place-charts";
+import { PanelHeader } from "./panel-header";
 import { SheetPanel } from "./sheet-panel";
 
 interface PlacePanelProps {
@@ -11,7 +12,7 @@ interface PlacePanelProps {
   place: Place | null;
   raster: RasterInfo | null;
   districts: DistrictProperties[] | null;
-  /** Called when the mobile sheet is swiped away. Clearing the place is done from the search bar. */
+  /** Closes the details and drops the selected place (the X, or swiping the mobile sheet away). */
   onClose: () => void;
 }
 
@@ -21,7 +22,8 @@ export function PlacePanel({ open, place, raster, districts, onClose }: PlacePan
     <SheetPanel side="left" id="place-panel" label="Local selecionado" open={open} onClose={onClose}>
       {place && (
         <>
-          <PlaceCard place={place} raster={raster} framed={false} />
+          <PanelHeader title={place.address ?? place.label} eyebrow={placeLocation(place)} closeLabel="Fechar as informações do local" onClose={onClose} />
+          <PlaceCard place={place} raster={raster} framed={false} heading={false} />
           <PlaceCharts place={place} districts={districts} />
         </>
       )}

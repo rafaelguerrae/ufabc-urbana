@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 export type Snap = "peek" | "half" | "full";
 
+/** Asks an open sheet to move to a height. A new `id` makes a new request; `growOnly` never shrinks the sheet. */
+export interface SnapRequest {
+  snap: Snap;
+  id: number;
+  growOnly?: boolean;
+}
+
 const ORDER: Snap[] = ["peek", "half", "full"];
 const SNAP_CLASS: Record<Snap, string> = {
-  peek: "mobile:h-[148px] mobile:rounded-t-2xl mobile:rounded-b-none",
+  // The peek height fits the drag handle and the panel's header (measured, see --peek-height).
+  peek: "mobile:h-(--peek-height) mobile:rounded-t-2xl mobile:rounded-b-none",
   half: "mobile:h-[55dvh] mobile:rounded-t-2xl mobile:rounded-b-none",
   full: "mobile:z-7 mobile:h-dvh mobile:rounded-none", // above the top bar
 };
@@ -24,21 +32,23 @@ const TRANSITION_SHOWN =
   "[transition:transform_0.32s_cubic-bezier(0.22,1,0.36,1),opacity_0.24s_ease,height_0.3s_cubic-bezier(0.22,1,0.36,1),visibility_0s_linear_0s]";
 const TRANSITION_HIDDEN =
   "[transition:transform_0.28s_cubic-bezier(0.64,0,0.78,0),opacity_0.2s_ease,height_0.3s_cubic-bezier(0.22,1,0.36,1),visibility_0s_linear_0.28s]";
-const PEEK_PX = 148;
+const PEEK_PX = 148; // until the header is measured
+const HANDLE_PX = 32;
+const PEEK_MARGIN_PX = 8; // breathing room under the header, and the sheet border
 const HALF_RATIO = 0.55;
 const TAP_SLOP = 6; // px of movement that still counts as a tap
 const FLING_MS = 150; // how far ahead the release velocity is projected
 
-const snapHeights = (): Record<Snap, number> => ({
-  peek: PEEK_PX,
+const snapHeights = (peek: number): Record<Snap, number> => ({
+  peek,
   half: Math.round(window.innerHeight * HALF_RATIO),
   full: window.innerHeight,
 });
 
 /** Nearest of closed / peek / half / full to where the sheet is heading when released. */
-function resolveSnap(height: number, velocity: number): Snap | "close" {
+function resolveSnap(height: number, velocity: number, peek: number): Snap | "close" {
   const projected = height - velocity * FLING_MS;
-  const heights = snapHeights();
+  const heights = snapHeights(peek);
   let best: Snap | "close" = "close";
   let bestDistance = Math.abs(projected);
   for (const s of ORDER) {
@@ -72,6 +82,8 @@ interface SheetPanelProps {
   onClose: () => void;
   /** Height the mobile bottom sheet opens at. Defaults to half the screen. */
   initialSnap?: Snap;
+  /** Moves the open mobile sheet, for example down to show the map during a task. */
+  snapRequest?: SnapRequest | null;
   children: ReactNode;
 }
 
@@ -79,8 +91,10 @@ interface SheetPanelProps {
  * Side panel on desktop; on mobile a bottom sheet with a drag handle that snaps between a
  * peek, half-screen and full-screen height, and closes when swiped down far enough.
  */
-export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half", children }: SheetPanelProps) {
+export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half", snapRequest, children }: SheetPanelProps) {
   const [snap, setSnap] = useState<Snap>(initialSnap);
+  const [peekPx, setPeekPx] = useState(PEEK_PX);
+  const peekRef = useRef(peekPx);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const ref = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -89,12 +103,30 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     snapRef.current = snap;
+    peekRef.current = peekPx;
     onCloseRef.current = onClose;
   });
 
   useEffect(() => {
     if (open) setSnap(initialSnap);
   }, [open, initialSnap]);
+
+  // Each request moves the sheet once: re-renders and reopening the sheet do not replay it.
+  const appliedRequest = useRef(snapRequest?.id);
+  useEffect(() => {
+    if (!open || !snapRequest || snapRequest.id === appliedRequest.current) return;
+    appliedRequest.current = snapRequest.id;
+    const { snap: to, growOnly } = snapRequest;
+    setSnap((s) => (growOnly && ORDER.indexOf(s) >= ORDER.indexOf(to) ? s : to));
+  }, [snapRequest, open]);
+
+  // The smallest height shows the drag handle and the panel's header (its first child), whatever that header holds.
+  useLayoutEffect(() => {
+    const header = bodyRef.current?.firstElementChild;
+    if (!open || !header || !isMobile()) return;
+    const h = Math.round(Math.min(window.innerHeight * 0.4, HANDLE_PX + PEEK_MARGIN_PX + header.getBoundingClientRect().height));
+    if (h > 0 && Math.abs(h - peekPx) > 1) setPeekPx(h);
+  });
 
   // Publish the open sheet's height (used by the floating map buttons in MapView) and flag an open
   // sheet on mobile so those buttons can hide instead of floating over its content.
@@ -104,13 +136,16 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
     if (!open || !el) {
       root.style.setProperty("--sheet-height", "0px");
       root.removeAttribute("data-sheet-open");
+      root.removeAttribute("data-sheet-full");
       return;
     }
     const observer = new ResizeObserver(([entry]) => {
       const h = entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
       root.style.setProperty("--sheet-height", `${h}px`);
     });
-    root.toggleAttribute("data-sheet-open", isMobile());
+    // Set on every screen size: the CSS variants that read it are combined with `mobile:`, so resizing
+    // across the breakpoint (or a device emulator) keeps them right.
+    root.setAttribute("data-sheet-open", "");
     observer.observe(el);
     return () => {
       observer.disconnect();
@@ -118,6 +153,13 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
       root.removeAttribute("data-sheet-open");
     };
   }, [open]);
+
+  // Floating map buttons hide only when the sheet covers the whole screen; at smaller heights they ride above it.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-sheet-full", open && snap === "full");
+    return () => root.removeAttribute("data-sheet-full");
+  }, [open, snap]);
 
   // Nested scrolling on mobile: swiping the content up grows the sheet before it scrolls, and swiping
   // down while the content is at the top shrinks it. Otherwise the content scrolls normally.
@@ -213,7 +255,7 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
   };
 
   const finishDrag = (height: number, velocity: number) => {
-    const result = resolveSnap(height, velocity);
+    const result = resolveSnap(height, velocity, peekRef.current);
     setDragHeight(null);
     if (result === "close") onCloseRef.current();
     else setSnap(result);
@@ -244,8 +286,8 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
   // While dragging, the height follows the finger, so it must not animate.
   const transition = dragHeight !== null ? "[transition:none]" : open ? TRANSITION_SHOWN : TRANSITION_HIDDEN;
   const className = [
-    "absolute top-[72px] bottom-3 z-5 flex flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-panel p-5 text-foreground shadow-panel backdrop-blur-sm",
-    "mobile:inset-x-0 mobile:top-auto mobile:bottom-0 mobile:w-auto mobile:gap-0 mobile:overflow-hidden mobile:border-b-0 mobile:p-0",
+    "group/sheet absolute top-[72px] bottom-3 z-5 flex flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-panel p-5 text-foreground shadow-panel backdrop-blur-sm",
+    "mobile:inset-x-0 mobile:top-auto mobile:bottom-0 mobile:w-auto mobile:gap-0 mobile:overflow-clip mobile:border-b-0 mobile:p-0",
     SIDE_CLASS[side],
     transition,
     "motion-reduce:[transition:none]",
@@ -257,14 +299,16 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
     <aside
       ref={ref}
       id={id}
+      // data-snap lets the content adapt to the sheet height with `group-data-[snap=peek]/sheet:` (phones only).
+      data-snap={snap}
       className={className}
-      style={dragHeight !== null ? { height: dragHeight } : undefined}
+      style={{ "--peek-height": `${peekPx}px`, ...(dragHeight !== null ? { height: dragHeight } : {}) } as CSSProperties}
       aria-label={label}
       aria-hidden={!open}
     >
       <button
         type="button"
-        className={`hidden h-8 w-full flex-none cursor-grab touch-none items-center justify-center border-0 bg-none mobile:flex focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent ${HANDLE_CLASS[snap]}`}
+        className={`hidden h-8 w-full flex-none cursor-grab touch-none items-center justify-center border-0 bg-none mobile:flex focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-focus ${HANDLE_CLASS[snap]}`}
         aria-label="Ajustar a altura do painel. Deslize para cima ou para baixo."
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
