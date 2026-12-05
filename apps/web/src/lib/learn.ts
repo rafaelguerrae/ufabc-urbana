@@ -13,12 +13,15 @@ export interface Reference {
 /** Which real unit a task points at, picked from the loaded data. */
 export type ExampleKind = "hot" | "green";
 
-/** What the learner does on the map in a step. Completion is detected from the map state. */
+/**
+ * What the learner does on the map in a step. Completion is detected from the map state. `short` is the prompt in a
+ * few words, shown while the phone sheet is lowered to leave the map free.
+ */
 export type LessonTask =
   | { type: "read" }
-  | { type: "click"; target: ExampleKind; prompt: string; hint: string; done: string }
-  | { type: "compare"; prompt: string; hint: string; done: string }
-  | { type: "free"; prompt: string; hint: string; done: string }
+  | { type: "click"; target: ExampleKind; prompt: string; short: string; hint: string; done: string }
+  | { type: "compare"; prompt: string; short: string; hint: string; done: string }
+  | { type: "free"; prompt: string; short: string; hint: string; done: string }
   /** Shows the hottest and the coolest dense district side by side; nothing to do, like "read". */
   | { type: "pair" };
 
@@ -105,6 +108,7 @@ export const LESSONS: Lesson[] = [
       type: "click",
       target: "hot",
       prompt: "Toque na área destacada no mapa. Ela tem a maior temperatura média da superfície da cidade.",
+      short: "Toque na área destacada",
       hint: "Procure o contorno preto com o círculo pulsando. Os tons mais escuros do mapa são os mais quentes.",
       done: "Veja o valor abaixo: é a temperatura da superfície por perto, medida por satélite, e não a do ar. Compare com a média da região.",
     },
@@ -135,6 +139,7 @@ export const LESSONS: Lesson[] = [
       type: "click",
       target: "green",
       prompt: "Agora toque na área destacada. Ela tem o maior índice médio de vegetação da cidade.",
+      short: "Toque na área destacada",
       hint: "Procure o contorno preto com o círculo pulsando. No mapa de vegetação, os tons mais escuros indicam mais plantas.",
       done: "Compare a temperatura e o índice de vegetação daqui com os da área quente que você viu antes.",
     },
@@ -152,6 +157,7 @@ export const LESSONS: Lesson[] = [
     task: {
       type: "compare",
       prompt: "Os pontos A (área mais quente) e B (área mais verde) já estão no mapa. Escolha um deles e toque em outro lugar para movê-lo.",
+      short: "Toque no mapa para mover o ponto",
       hint: "Escolha A ou B abaixo e toque no mapa onde quiser, por exemplo numa praça ou numa avenida movimentada.",
       done: "Os números são do ponto exato que você escolheu. Diferenças entre dois pontos podem ter outras causas além da vegetação.",
     },
@@ -202,6 +208,7 @@ export const LESSONS: Lesson[] = [
     task: {
       type: "free",
       prompt: "Busque o seu endereço na barra de busca ou toque na sua rua no mapa.",
+      short: "Busque seu endereço ou toque no mapa",
       hint: "Digite o nome da rua no campo de busca no alto da tela, ou toque direto no mapa.",
       done: "Compare o valor do seu ponto com a média do distrito ou bairro. Você pode tocar em outros lugares para comparar.",
     },

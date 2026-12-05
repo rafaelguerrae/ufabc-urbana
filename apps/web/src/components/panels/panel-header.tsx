@@ -29,7 +29,7 @@ export function PanelHeader({ title, closeLabel, onClose, eyebrow, leading, chil
               {eyebrow}
             </div>
           )}
-          <h2 className="font-serif text-xl leading-tight font-semibold text-balance">{title}</h2>
+          <h2 className="font-serif text-xl leading-tight font-semibold text-balance mobile:text-lg">{title}</h2>
         </div>
         <CloseButton label={closeLabel} onClick={onClose} />
       </div>

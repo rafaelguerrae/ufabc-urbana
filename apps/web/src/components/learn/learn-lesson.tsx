@@ -11,6 +11,7 @@ import { PlaceCard, type Place } from "#components/cards/place-card";
 import { Button } from "#components/common/button";
 import type { CompareState } from "#components/panels/learn-panel";
 import { PanelHeader } from "#components/panels/panel-header";
+import type { Snap } from "#components/panels/sheet-panel";
 import { DistrictPairCard, type PairSide } from "./district-pair-card";
 import { Illustration } from "./illustrations";
 import { LessonText } from "./lesson-text";
@@ -40,6 +41,8 @@ interface LearnLessonProps extends LessonMapProps {
   onNext: () => void;
   onHome: () => void;
   onClose: () => void;
+  /** Moves the phone sheet: down to free the map for a task, up to read. */
+  onRequestSnap: (snap: Snap) => void;
 }
 
 export function LearnLesson(props: LearnLessonProps) {
@@ -103,6 +106,17 @@ export function LearnLesson(props: LearnLessonProps) {
             {index + 1} de {LESSONS.length} · {readingMinutes(lesson)} min
           </p>
         </div>
+        {/* Phones, sheet lowered: the task in a few words, so the learner knows what to do on the map. */}
+        {pending && (
+          <div className="hidden items-center justify-between gap-3 rounded-lg bg-accent-soft py-1.5 pr-1.5 pl-3 mobile:group-data-[snap=peek]/sheet:flex">
+            <p className="min-w-0 text-sm">
+              <span className="font-semibold text-accent">Sua vez:</span> {task.short}
+            </p>
+            <Button size="sm" variant="ghost" className="flex-none" onClick={() => props.onRequestSnap("half")}>
+              Ler a lição
+            </Button>
+          </div>
+        )}
       </PanelHeader>
 
       <LessonText key={lesson.id} paragraphs={lesson.body} />
@@ -119,10 +133,20 @@ export function LearnLesson(props: LearnLessonProps) {
             </p>
           )}
           {hint && <p className="animate-fade rounded-lg bg-surface px-3 py-2 text-sm leading-normal text-muted">Dica: {hint}</p>}
-          {pending && onShowMe && (
-            <Button size="sm" className="mt-1 self-start" onClick={onShowMe}>
-              Mostrar para mim
-            </Button>
+          {pending && (
+            <div className="mt-1 flex flex-wrap gap-2">
+              {/* Phones: lower the sheet so the whole map is free for the task. */}
+              <div className="hidden mobile:contents">
+                <Button size="sm" variant="primary" onClick={() => props.onRequestSnap("peek")}>
+                  Ir para o mapa
+                </Button>
+              </div>
+              {onShowMe && (
+                <Button size="sm" onClick={onShowMe}>
+                  Mostrar para mim
+                </Button>
+              )}
+            </div>
           )}
         </section>
       )}
@@ -155,7 +179,7 @@ export function LearnLesson(props: LearnLessonProps) {
       )}
 
       <nav
-        className="sticky bottom-[-20px] z-3 -mx-5 -mb-5 mt-auto flex flex-col gap-2 border-t border-border bg-surface px-5 pt-3 pb-4 mobile:bottom-[calc(-20px-env(safe-area-inset-bottom))] mobile:mb-[calc(-20px-env(safe-area-inset-bottom))] mobile:pb-[calc(16px+env(safe-area-inset-bottom))]"
+        className="sticky bottom-[-20px] z-3 mobile:group-data-[snap=peek]/sheet:hidden -mx-5 -mb-5 mt-auto flex flex-col gap-2 border-t border-border bg-surface px-5 pt-3 pb-4 mobile:bottom-[calc(-20px-env(safe-area-inset-bottom))] mobile:mb-[calc(-20px-env(safe-area-inset-bottom))] mobile:pb-[calc(16px+env(safe-area-inset-bottom))]"
         aria-label="Navegação entre as lições"
       >
         <div className="flex items-center justify-between gap-2">

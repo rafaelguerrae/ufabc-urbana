@@ -34,12 +34,12 @@ const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus
 // Floating bottom buttons ride on top of the open sheet (--sheet-height is set by SheetPanel).
 const SHEET_BOTTOM = "calc(var(--sheet-height,0px)+24px),calc(100dvh-56px-env(safe-area-inset-top,0px))";
 // Map buttons: laid out by the TopBar, in its right group, so the buttons that expand there push them aside. On mobile they
-// are fixed to the bottom right and hide while a bottom sheet is open (flagged on <html> by SheetPanel).
-const MAP_BUTTON = `relative inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-button shadow-panel [transition:background-color_0.18s_ease,scale_0.18s_cubic-bezier(0.3,0.7,0.4,1.4)] hover:bg-hover active:scale-[0.94] motion-reduce:[transition:none] mobile:fixed mobile:right-3 mobile:z-8 sheet-open:mobile:hidden ${FOCUS_RING}`;
+// are fixed to the bottom right, ride above an open bottom sheet and hide when it covers the screen (flagged on <html> by SheetPanel).
+const MAP_BUTTON = `relative inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-button shadow-panel [transition:background-color_0.18s_ease,scale_0.18s_cubic-bezier(0.3,0.7,0.4,1.4)] hover:bg-hover active:scale-[0.94] motion-reduce:[transition:none] mobile:fixed mobile:right-3 mobile:z-8 sheet-full:mobile:hidden ${FOCUS_RING}`;
 const RESET_BUTTON = `${MAP_BUTTON} text-foreground mobile:bottom-[min(calc(var(--sheet-height,0px)+76px),calc(100dvh-108px-env(safe-area-inset-top,0px)))]`;
 const LOCATE_BUTTON = `${MAP_BUTTON} mobile:bottom-[min(${SHEET_BOTTOM})] disabled:cursor-progress disabled:opacity-60`;
 // "Ver detalhes": mobile only, on the same line as the reset button. On desktop the panel opens directly.
-const DETAILS_BUTTON = `hidden cursor-pointer items-center rounded-xl border-0 bg-accent px-[18px] text-[0.9rem] font-semibold text-accent-contrast shadow-panel transition-[scale] duration-[180ms] ease-[cubic-bezier(0.3,0.7,0.4,1.4)] mobile:absolute mobile:bottom-[min(${SHEET_BOTTOM})] mobile:left-3 mobile:z-8 mobile:inline-flex mobile:h-11 mobile:active:scale-[0.96] ${FOCUS_RING}`;
+const DETAILS_BUTTON = `hidden cursor-pointer items-center rounded-xl border-0 bg-accent px-[18px] text-[0.9rem] font-semibold text-accent-contrast shadow-panel transition-[scale] duration-[180ms] ease-[cubic-bezier(0.3,0.7,0.4,1.4)] mobile:absolute mobile:bottom-[min(${SHEET_BOTTOM})] mobile:left-3 mobile:z-8 mobile:inline-flex mobile:h-11 mobile:active:scale-[0.96] sheet-full:mobile:hidden ${FOCUS_RING}`;
 
 // Worker file is copied into /public by scripts/copy-maplibre-worker.mjs.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -50,6 +50,35 @@ type BuildingCollection = FeatureCollection<Polygon, { height_m: number; height_
 const BASEMAP = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const MOBILE_QUERY = "(max-width: 700px)";
 const INITIAL_VIEW = { longitude: -46.55, latitude: -23.68, zoom: 9.8, pitch: 0, bearing: 0 };
+// Place panel width plus its margin: it opens on desktop in the same click that flies to the place.
+const PLACE_PANEL_PX = 412;
+
+type Insets = { top: number; bottom: number; left: number; right: number };
+
+/**
+ * Parts of the map hidden behind the top bar and the open panels (the bottom sheet on phones), measured on the page,
+ * so a camera move can land in the part that is still visible. `extra` covers a panel that opens in the same action.
+ */
+function coveredInsets(extra: Partial<Insets> = {}): Insets {
+  const mobile = window.matchMedia(MOBILE_QUERY).matches;
+  const width = window.innerWidth;
+  const insets = { top: mobile ? 116 : 64, bottom: 0, left: 0, right: 0 };
+  for (const panel of document.querySelectorAll<HTMLElement>("aside[aria-hidden='false']")) {
+    const r = panel.getBoundingClientRect();
+    if (mobile) insets.bottom = Math.max(insets.bottom, window.innerHeight - r.top);
+    else if (r.left < width / 2) insets.left = Math.max(insets.left, r.right);
+    else insets.right = Math.max(insets.right, width - r.left);
+  }
+  return {
+    top: Math.max(insets.top, extra.top ?? 0),
+    bottom: Math.max(insets.bottom, extra.bottom ?? 0),
+    left: Math.max(insets.left, extra.left ?? 0),
+    right: Math.max(insets.right, extra.right ?? 0),
+  };
+}
+
+/** Camera offset that centers a point in the visible part of the map. Unlike `padding`, it does not stick to the map. */
+const visibleCenter = (i: Insets): [number, number] => [(i.left - i.right) / 2, (i.top - i.bottom) / 2];
 
 export function MapView() {
   const mapRef = useRef<MapRef>(null);
@@ -153,7 +182,8 @@ export function MapView() {
 
   // Same framing for every district fit: clear of the top bar and of the bottom sheet or the right panel.
   const fitDistricts = useCallback((bounds: Bounds) => {
-    const padding = window.matchMedia(MOBILE_QUERY).matches ? { top: 120, bottom: 300, left: 24, right: 24 } : { top: 100, bottom: 60, left: 60, right: 480 };
+    const i = coveredInsets();
+    const padding = { top: i.top + 24, bottom: i.bottom + 24, left: i.left + 24, right: i.right + 24 };
     // essential is false so the move is skipped for people who prefer reduced motion.
     mapRef.current?.fitBounds(bounds, { padding, duration: 2500, maxZoom: 13, pitch: 0, bearing: 0, essential: false });
   }, []);
@@ -244,9 +274,11 @@ export function MapView() {
     (lng: number, lat: number, label: string) => {
       choosePlace(lng, lat, label);
       focusTilt.current = true;
-      mapRef.current?.flyTo({ center: [lng, lat], zoom: 15.5, pitch: 45, duration: 2500, essential: true });
+      const opensPlacePanel = !window.matchMedia(MOBILE_QUERY).matches && !inLesson;
+      const offset = visibleCenter(coveredInsets(opensPlacePanel ? { left: PLACE_PANEL_PX } : {}));
+      mapRef.current?.flyTo({ center: [lng, lat], zoom: 15.5, pitch: 45, offset, duration: 2500, essential: true });
     },
-    [choosePlace],
+    [choosePlace, inLesson],
   );
 
   const onSearchSelect = useCallback(
@@ -293,8 +325,8 @@ export function MapView() {
   useEffect(() => {
     if (targetLng === undefined || targetLat === undefined) return;
     focusTilt.current = false;
-    const padding = window.matchMedia(MOBILE_QUERY).matches ? { top: 120, bottom: 300, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 440 };
-    mapRef.current?.flyTo({ center: [targetLng, targetLat], zoom: 12, pitch: 0, bearing: 0, padding, duration: 2000, essential: false });
+    const offset = visibleCenter(coveredInsets());
+    mapRef.current?.flyTo({ center: [targetLng, targetLat], zoom: 12, pitch: 0, bearing: 0, offset, duration: 2000, essential: false });
   }, [targetLng, targetLat]);
 
   // The pair lesson frames both districts; its buttons frame one of them.
@@ -436,7 +468,7 @@ export function MapView() {
   return (
     <div
       className={[
-        "relative h-dvh w-screen overflow-hidden mobile:[&_.maplibregl-ctrl-bottom-right]:hidden",
+        "relative h-dvh w-screen overflow-clip mobile:[&_.maplibregl-ctrl-bottom-right]:hidden",
         // Keep the zoom controls clear of the right panel.
         (learnOpen || simulation.open) && "[&_.maplibregl-ctrl-bottom-right]:right-[432px]",
       ]
@@ -601,7 +633,7 @@ export function MapView() {
       </Map>
 
       {locationNote && (
-        <p className="absolute bottom-6 left-1/2 z-9 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl border border-border bg-panel px-3.5 py-2.5 text-[0.85rem] text-foreground shadow-panel mobile:bottom-[min(calc(var(--sheet-height,0px)+84px),calc(100dvh-120px-env(safe-area-inset-top,0px)))] sheet-open:mobile:hidden" role="status">
+        <p className="absolute bottom-6 left-1/2 z-9 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl border border-border bg-panel px-3.5 py-2.5 text-[0.85rem] text-foreground shadow-panel mobile:bottom-[min(calc(var(--sheet-height,0px)+84px),calc(100dvh-120px-env(safe-area-inset-top,0px)))] sheet-full:mobile:hidden" role="status">
           {locationNote}
         </p>
       )}
@@ -614,6 +646,13 @@ export function MapView() {
             // One sheet at a time on phones: the details replace the learning path's index.
             closeLearn();
             setLeftPanel("place");
+            // The sheet opens at half the screen: if the point would end up under it, bring it into the part left visible.
+            const map = mapRef.current;
+            const sheetTop = window.innerHeight * 0.45;
+            if (map && map.project([place.lng, place.lat]).y > sheetTop - 48) {
+              const offset = visibleCenter(coveredInsets({ bottom: window.innerHeight - sheetTop }));
+              map.easeTo({ center: [place.lng, place.lat], offset, duration: 600, essential: true });
+            }
           }}
         >
           Ver detalhes

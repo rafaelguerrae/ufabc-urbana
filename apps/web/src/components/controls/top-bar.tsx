@@ -147,7 +147,7 @@ export function TopBar(props: TopBarProps) {
         {/* The main tool: always labelled and in the brand color, unlike the icon buttons beside it. */}
         <button
           type="button"
-          className={`h-11 gap-2 px-4 ${TOGGLE_BASE} ${props.learnOpen ? "border-accent bg-accent-soft text-accent" : "border-accent bg-accent text-accent-contrast hover:-translate-y-px hover:bg-accent/90"}`}
+          className={`h-11 gap-2 px-4 ${TOGGLE_BASE} ${props.learnOpen ? "border-accent bg-surface text-accent ring-1 ring-accent ring-inset" : "border-accent bg-accent text-accent-contrast hover:-translate-y-px hover:bg-accent/90"}`}
           aria-expanded={props.learnOpen}
           aria-controls="learn-panel"
           aria-keyshortcuts="L"

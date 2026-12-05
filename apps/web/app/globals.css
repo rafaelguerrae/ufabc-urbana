@@ -80,9 +80,14 @@
 /* Narrow desktop: the layer chips no longer fit between the search bar and the right buttons, which grow leftward (up to
    about 100 px) when one of them is expanded. */
 @custom-variant tight (@media (min-width: 701px) and (max-width: 930px));
-/* Set on <html> by SheetPanel while a bottom sheet is open. */
+/* Set on <html> by SheetPanel while a sheet is open, and while it covers the whole screen. Combine with `mobile:`. */
 @custom-variant sheet-open {
   html[data-sheet-open] & {
+    @slot;
+  }
+}
+@custom-variant sheet-full {
+  html[data-sheet-full] & {
     @slot;
   }
 }
@@ -91,10 +96,15 @@
   color-scheme: light;
 }
 
+/* The app fills the screen and scrolls only inside its panels. Without this, the browser scrolls the page to keep a
+   focused control in view when a bottom sheet shrinks under it, pushing the top bar off screen. */
 html,
 body {
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow: hidden;
+  /* clip, unlike hidden, also blocks scrolling from focus and scrollIntoView. */
+  overflow: clip;
+  overscroll-behavior: none;
 }
 
 body {

@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { LESSONS } from "#lib/learn";
 import { useLearnProgress } from "#lib/use-learn-progress";
 import type { ComparePin, PinId } from "#components/cards/compare-card";
 import { LearnHome } from "#components/learn/learn-home";
 import { LearnLesson, type LessonMapProps } from "#components/learn/learn-lesson";
-import { SheetPanel } from "./sheet-panel";
+import { SheetPanel, type Snap, type SnapRequest } from "./sheet-panel";
 
 export interface CompareState {
   a: ComparePin;
@@ -33,10 +33,19 @@ export function LearnPanel({ open, lesson, onLessonChange, onClose, ...map }: Le
   const task = current?.task;
   const interactive = task?.type === "click" || task?.type === "compare" || task?.type === "free";
 
+  const [snapRequest, setSnapRequest] = useState<SnapRequest | null>(null);
+  const requestSnap = useCallback(
+    (snap: Snap, growOnly = false) => setSnapRequest((r) => ({ snap, growOnly, id: (r?.id ?? 0) + 1 })),
+    [],
+  );
+
   // A map task counts as finished as soon as it is done; a reading lesson when the learner moves forward from it.
+  // On phones a lowered sheet rises again to show the result.
   useEffect(() => {
-    if (current && interactive && map.done) markDone(current.id);
-  }, [current, interactive, map.done, markDone]);
+    if (!current || !interactive || !map.done) return;
+    markDone(current.id);
+    requestSnap("half", true);
+  }, [current, interactive, map.done, markDone, requestSnap]);
 
   useEffect(() => {
     if (current) setLast(current.id);
@@ -48,7 +57,7 @@ export function LearnPanel({ open, lesson, onLessonChange, onClose, ...map }: Le
   };
 
   return (
-    <SheetPanel side="right" id="learn-panel" label="Aprender sobre ilhas de calor" open={open} onClose={onClose}>
+    <SheetPanel side="right" id="learn-panel" label="Aprender sobre ilhas de calor" open={open} onClose={onClose} snapRequest={snapRequest}>
       {lesson === null ? (
         <LearnHome completed={progress.completed} last={progress.last} onOpenLesson={onLessonChange} onClose={onClose} />
       ) : (
@@ -65,6 +74,7 @@ export function LearnPanel({ open, lesson, onLessonChange, onClose, ...map }: Le
           }}
           onHome={() => onLessonChange(null)}
           onClose={onClose}
+          onRequestSnap={requestSnap}
         />
       )}
     </SheetPanel>

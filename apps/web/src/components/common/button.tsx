@@ -36,7 +36,7 @@ export function CloseButton({ label, onClick }: { label: string; onClick: () => 
   return (
     <button
       type="button"
-      className="grid size-9 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted transition-[background-color,color,scale] duration-150 hover:bg-hover hover:text-foreground active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      className="grid size-9 flex-none cursor-pointer mobile:-my-1 mobile:size-11 place-items-center rounded-lg border-0 bg-transparent text-muted transition-[background-color,color,scale] duration-150 hover:bg-hover hover:text-foreground active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       onClick={onClick}
       aria-label={label}
       title="Fechar (Esc)"
