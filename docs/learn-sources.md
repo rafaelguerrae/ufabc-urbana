@@ -18,4 +18,32 @@ Verified on 2026-11-03 by reading each page (abstract or official page). Full te
 - The remaining paper in `tmp/general-plan.md` (WRF/LCZ, 2026) was not verified and is not cited.
 
 ## Interactive tasks (v2)
-The path is now a set of guided map tasks (click a target, compare two points, find your own street). Task texts add no new scientific claims. Values shown come from `districts.geojson` and the rasters at runtime; targets are the hottest and greenest units by mean surface temperature and NDVI, shown as examples, not as proof of cause.
+The path is a set of guided map tasks (click a target, compare two points, find your own street). Task texts add no new scientific claims. Values shown come from `districts.geojson` and the rasters at runtime; targets are the hottest and greenest units by mean surface temperature and NDVI, shown as examples, not as proof of cause.
+
+## Structure (v3)
+The learning path is the main entry point of the site: it opens on its index on every visit, and progress (lessons done, last lesson) is kept in the browser's `localStorage` only.
+
+| Chapter | Lessons (`learn.ts` ids) |
+| --- | --- |
+| O fenômeno | `ilha-de-calor`, `superficie-e-ar` |
+| Por que algumas áreas esquentam mais | `plantas`, `materiais`, `sombra` |
+| Lendo os dados do mapa | `ler-o-mapa`, `dois-distritos`, `seu-lugar` |
+
+- `dois-distritos` replaces the former guided tour. It is built from the data in `apps/web/src/lib/district-pair.ts`: among São Paulo districts with population density at or above the city median, the hottest and the coolest by mean surface temperature. Its text keeps the tour's caveat (association, not cause; surface, not air).
+- `seu-lugar` is the former free task of `ler-o-mapa`, split into its own lesson. Its text repeats claims already listed above (`epa`).
+- Reading time is computed from the word count (about 200 words per minute), not set by hand.
+
+## Glossary
+Terms marked `[[id|text]]` in lesson text open a definition from `apps/web/src/lib/glossary.ts`. Each entry restates its source and adds nothing beyond the table above.
+
+| Term | Source |
+| --- | --- |
+| Ilha de calor | `epa` |
+| Ilha de calor da superfície / do ar | `epa` |
+| Temperatura da superfície | `epa` (and the map's own data description) |
+| NDVI | `usgs-ndvi` |
+| Albedo | `nasa-albedo` |
+| Evapotranspiração | `usgs-et` |
+
+## Illustrations
+`apps/web/src/components/learn/illustrations.tsx` holds four schematic drawings (surface vs air, albedo, evapotranspiration, shade). They draw the mechanism a lesson describes and carry no values; each is captioned as schematic and out of scale, not a measurement.

@@ -264,7 +264,7 @@ export function SheetPanel({ side, id, label, open, onClose, initialSnap = "half
     >
       <button
         type="button"
-        className={`hidden h-8 w-full flex-none cursor-grab touch-none items-center justify-center border-0 bg-none mobile:flex focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent ${HANDLE_CLASS[snap]}`}
+        className={`hidden h-8 w-full flex-none cursor-grab touch-none items-center justify-center border-0 bg-none mobile:flex focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-focus ${HANDLE_CLASS[snap]}`}
         aria-label="Ajustar a altura do painel. Deslize para cima ou para baixo."
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

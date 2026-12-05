@@ -22,9 +22,9 @@ interface SimulationPanelProps {
 }
 
 const BUTTON =
-  "inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-[10px] border px-3 text-[0.85rem] font-semibold transition-[background-color,scale] duration-[180ms] ease-[ease] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-lg border px-3 text-sm font-semibold transition-[background-color,scale] duration-150 ease-out active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 const IDLE = "border-border bg-button text-foreground hover:bg-button-hover";
-const ACTIVE = "border-accent bg-accent text-accent-contrast";
+const ACTIVE = "border-foreground bg-foreground text-surface";
 
 const TOOLS: { value: BrushMode | null; label: string; keys?: string }[] = [
   { value: "paint", label: "Pintar" },
@@ -47,7 +47,7 @@ export function SimulationPanel({ open, sim, onClose, ...props }: SimulationPane
 function HeaderSummary({ sim }: { sim: Simulation }) {
   const { stats } = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
   return (
-    <p className="text-[0.85rem] leading-[1.35] text-muted" aria-hidden>
+    <p className="text-sm leading-snug text-muted" aria-hidden>
       {stats ? (
         <>
           <strong className="text-foreground">Simulado: {changeLabel(stats)}</strong> na temperatura da superfície
@@ -64,7 +64,7 @@ function SimulationBody({ sim, brush, radiusM, onBrushChange, onRadiusChange, on
 
   if (!sim.usable) {
     return (
-      <p className="text-[0.85rem] leading-normal text-muted" role="status">
+      <p className="text-sm leading-normal text-muted" role="status">
         Não há dados suficientes para estimar o efeito da vegetação nas cidades do mapa, então a simulação está desativada.
       </p>
     );
@@ -72,7 +72,7 @@ function SimulationBody({ sim, brush, radiusM, onBrushChange, onRadiusChange, on
 
   return (
     <>
-      <p className="text-[0.85rem] leading-normal text-muted">
+      <p className="text-sm leading-normal text-muted">
         Pinte áreas do mapa para imaginar mais vegetação ali e ver quanto a temperatura da superfície mudaria, segundo a
         relação que os dados já mostram.
       </p>
@@ -94,7 +94,7 @@ function SimulationBody({ sim, brush, radiusM, onBrushChange, onRadiusChange, on
         ))}
       </div>
 
-      <label className="flex flex-col gap-1 text-[0.85rem] text-muted">
+      <label className="flex flex-col gap-1 text-sm text-muted">
         <span>
           Tamanho do pincel: <strong className="text-foreground tabular-nums">{radiusM.toLocaleString("pt-BR")} m</strong> de raio
         </span>
@@ -122,7 +122,7 @@ function SimulationBody({ sim, brush, radiusM, onBrushChange, onRadiusChange, on
         </button>
       </div>
 
-      <p className="hidden text-[0.8rem] leading-normal text-muted mobile:block">
+      <p className="hidden text-xs leading-normal text-muted mobile:block">
         Arraste um dedo para pintar. Para mover o mapa ou dar zoom, use dois dedos.
       </p>
 

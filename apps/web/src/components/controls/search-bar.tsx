@@ -114,7 +114,7 @@ export function SearchBar({ onSelect, inputRef, selectedText, onClear }: SearchB
       <input
         ref={inputRef}
         aria-keyshortcuts="Control+P"
-        className={`h-11 w-full rounded-xl border border-border bg-panel pl-[42px] text-[0.95rem] text-foreground shadow-panel backdrop-blur-sm transition-[border-color,box-shadow] duration-[180ms] ease-[ease] placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&::-webkit-search-cancel-button]:appearance-none ${query ? "pr-11" : "pr-3.5"}`}
+        className={`h-11 w-full rounded-xl border border-border bg-panel pl-[42px] text-[0.95rem] text-foreground shadow-panel backdrop-blur-sm transition-[border-color,box-shadow] duration-[180ms] ease-[ease] placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus [&::-webkit-search-cancel-button]:appearance-none ${query ? "pr-11" : "pr-3.5"}`}
         type="search"
         role="combobox"
         aria-expanded={open && results.length > 0}
@@ -134,7 +134,7 @@ export function SearchBar({ onSelect, inputRef, selectedText, onClear }: SearchB
       {query && (
         <button
           type="button"
-          className="absolute top-1/2 right-1.5 z-[2] grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="absolute top-1/2 right-1.5 z-[2] grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
           aria-label="Limpar a busca e o local selecionado"
           onClick={clear}
         >

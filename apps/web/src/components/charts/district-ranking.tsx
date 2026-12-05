@@ -71,7 +71,7 @@ export function DistrictRanking({ districts, indicatorKey, selectedCode, unitPlu
                 <Cell
                   key={r.code}
                   fill={`rgb(${colorAt(indicator, (r.value - min) / span).join(",")})`}
-                  stroke={r.code === selectedCode ? "var(--color-accent)" : "none"}
+                  stroke={r.code === selectedCode ? "var(--color-focus)" : "none"}
                   strokeWidth={r.code === selectedCode ? 2 : 0}
                 />
               ))}
